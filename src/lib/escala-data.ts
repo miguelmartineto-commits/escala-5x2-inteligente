@@ -106,3 +106,32 @@ export async function salvarCobertura(job_function: string, min_per_day: number)
     .upsert({ job_function, min_per_day }, { onConflict: "job_function" });
   if (error) throw error;
 }
+
+/** Coloca o colaborador em qualquer grupo da escala; o cargo não muda. */
+export async function moverParaGrupo(id: string, job_function: string, grupo: string) {
+  const { error } = await supabase
+    .from("employees")
+    .update({ coverage_group: grupo === job_function ? null : grupo })
+    .eq("id", id);
+  if (error) throw error;
+  const cob = await supabase
+    .from("function_settings")
+    .upsert({ job_function: grupo, min_per_day: 1 }, { onConflict: "job_function", ignoreDuplicates: true });
+  if (cob.error) throw cob.error;
+}
+
+/** Renomeia um grupo: todos os seus membros e o mínimo por dia passam para o novo nome. */
+export async function renomearGrupo(antigo: string, novo: string, min_per_day: number) {
+  const a = await supabase.from("employees").update({ coverage_group: novo }).eq("coverage_group", antigo);
+  if (a.error) throw a.error;
+  const b = await supabase
+    .from("employees")
+    .update({ coverage_group: novo })
+    .is("coverage_group", null)
+    .eq("job_function", antigo);
+  if (b.error) throw b.error;
+  const cob = await supabase
+    .from("function_settings")
+    .upsert({ job_function: novo, min_per_day }, { onConflict: "job_function", ignoreDuplicates: true });
+  if (cob.error) throw cob.error;
+}

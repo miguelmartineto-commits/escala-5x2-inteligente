@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   fmtHoras,
   JORNADA_DIARIA_MIN,
@@ -34,7 +35,9 @@ import {
 import {
   coberturaQuery,
   colaboradoresQuery,
+  moverParaGrupo,
   removerColaborador,
+  renomearGrupo,
   salvarCobertura,
   salvarColaborador,
 } from "@/lib/escala-data";
@@ -124,6 +127,13 @@ function validar(f: Form): { erro: string } | { dados: z.infer<typeof dadosSchem
   return { dados: dados.data, schedule };
 }
 
+const NOVO_GRUPO = "__novo__";
+const nomeGrupoSchema = z.string().trim().min(1, "Informe o nome do grupo.").max(80, "Nome muito longo.");
+
+type DialogoGrupo =
+  | { modo: "novo"; id: string; job_function: string; pessoa: string; texto: string }
+  | { modo: "renomear"; grupo: string; texto: string };
+
 const faixa = (t: Turno | null) => (t ? `${t.inicio}–${t.termino}` : "—");
 
 function ColaboradoresPage() {
@@ -131,6 +141,7 @@ function ColaboradoresPage() {
   const { data: cobertura } = useSuspenseQuery(coberturaQuery);
   const qc = useQueryClient();
   const [form, setForm] = useState<Form | null>(null);
+  const [dlgGrupo, setDlgGrupo] = useState<DialogoGrupo | null>(null);
   const funcoes = [...new Set(colaboradores.map((c) => c.job_function))].sort();
   const grupos = [...new Set(colaboradores.map((c) => c.grupo))].sort();
 
@@ -167,6 +178,39 @@ function ColaboradoresPage() {
       else toast.error("Não foi possível salvar. Tente de novo.");
     },
   });
+
+  const mover = useMutation({
+    mutationFn: (v: { id: string; job_function: string; grupo: string }) =>
+      moverParaGrupo(v.id, v.job_function, v.grupo),
+    onSuccess: (_d, v) => {
+      toast.success(`Movido para ${v.grupo}.`);
+      setDlgGrupo(null);
+      atualizar();
+    },
+    onError: () => toast.error("Não foi possível mudar o grupo. Tente de novo."),
+  });
+
+  const renomear = useMutation({
+    mutationFn: (v: { antigo: string; novo: string }) => renomearGrupo(v.antigo, v.novo, cobertura[v.antigo] ?? 1),
+    onSuccess: () => {
+      toast.success("Grupo renomeado.");
+      setDlgGrupo(null);
+      atualizar();
+    },
+    onError: () => toast.error("Não foi possível renomear o grupo. Tente de novo."),
+  });
+
+  function confirmarGrupo(d: DialogoGrupo) {
+    const r = nomeGrupoSchema.safeParse(d.texto);
+    if (!r.success) {
+      toast.error(r.error.issues[0]?.message ?? "Confira o nome.");
+      return;
+    }
+    const nome = r.data.toUpperCase();
+    if (d.modo === "novo") mover.mutate({ id: d.id, job_function: d.job_function, grupo: nome });
+    else if (nome === d.grupo) setDlgGrupo(null);
+    else renomear.mutate({ antigo: d.grupo, novo: nome });
+  }
 
   const remover = useMutation({
     mutationFn: removerColaborador,
@@ -205,7 +249,7 @@ function ColaboradoresPage() {
         <table className="w-full border-collapse text-sm">
           <thead>
             <tr className="border-b bg-secondary text-left text-xs">
-              {["Nome", "Matrícula", "Função", "Dia útil", "Sábado", "Domingo", "C.H. dia", "Extra", ""].map((h) => (
+              {["Nome", "Matrícula", "Função", "Grupo na escala", "Dia útil", "Sábado", "Domingo", "C.H. dia", "Extra", ""].map((h) => (
                 <th key={h} className="whitespace-nowrap px-3 py-2 font-semibold">
                   {h}
                 </th>
@@ -222,9 +266,32 @@ function ColaboradoresPage() {
                   <td className="px-3 py-2 font-mono text-xs">{c.registration}</td>
                   <td className="px-3 py-2 text-xs">
                     {c.job_function}
-                    {c.job_function !== c.grupo && (
-                      <span className="block text-muted-foreground">Folguista de {c.grupo}</span>
-                    )}
+                  </td>
+                  <td className="px-3 py-1">
+                    <Select
+                      value={c.grupo}
+                      onValueChange={(v) => {
+                        if (v === NOVO_GRUPO) {
+                          setDlgGrupo({ modo: "novo", id: c.id, job_function: c.job_function, pessoa: c.name, texto: "" });
+                        } else if (v !== c.grupo) {
+                          mover.mutate({ id: c.id, job_function: c.job_function, grupo: v });
+                        }
+                      }}
+                    >
+                      <SelectTrigger className="h-8 w-64 text-xs" aria-label={`Grupo de ${c.name}`}>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {[...new Set([...grupos, c.job_function])].sort().map((g) => (
+                          <SelectItem key={g} value={g} className="text-xs">
+                            {g}
+                          </SelectItem>
+                        ))}
+                        <SelectItem value={NOVO_GRUPO} className="text-xs font-medium">
+                          Novo grupo…
+                        </SelectItem>
+                      </SelectContent>
+                    </Select>
                   </td>
                   {TIPOS.map(({ tipo }) => (
                     <td key={tipo} className="whitespace-nowrap px-3 py-2 font-mono text-xs">
@@ -252,17 +319,27 @@ function ColaboradoresPage() {
       <section className="mt-8">
         <h2 className="text-base font-semibold">Cobertura mínima por grupo</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Quantas pessoas precisam estar trabalhando por dia. A sugestão de folgas e os alertas usam estes números.
+          Quantas pessoas precisam estar trabalhando por dia. A sugestão de folgas e os alertas usam estes números. Para
+          mudar alguém de grupo, use a coluna "Grupo na escala" da tabela acima.
         </p>
         <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {grupos.map((f) => (
-            <div key={f} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-md border bg-card px-3 py-2">
+            <div key={f} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 rounded-md border bg-card px-3 py-2">
               <Label htmlFor={`cob-${f}`} className="min-w-0 truncate text-xs font-medium" title={f}>
                 {f}
                 <span className="ml-1 font-normal text-muted-foreground">
                   ({colaboradores.filter((c) => c.grupo === f).length})
                 </span>
               </Label>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-8"
+                aria-label={`Renomear grupo ${f}`}
+                onClick={() => setDlgGrupo({ modo: "renomear", grupo: f, texto: f })}
+              >
+                <Pencil />
+              </Button>
               <Input
                 id={`cob-${f}`}
                 key={cobertura[f] ?? 1}
@@ -280,6 +357,46 @@ function ColaboradoresPage() {
           ))}
         </div>
       </section>
+
+      <Dialog open={dlgGrupo !== null} onOpenChange={(aberto) => !aberto && setDlgGrupo(null)}>
+        <DialogContent className="sm:max-w-md">
+          {dlgGrupo && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                confirmarGrupo(dlgGrupo);
+              }}
+            >
+              <DialogHeader>
+                <DialogTitle>{dlgGrupo.modo === "novo" ? "Novo grupo" : "Renomear grupo"}</DialogTitle>
+                <DialogDescription>
+                  {dlgGrupo.modo === "novo"
+                    ? `${dlgGrupo.pessoa} será colocado neste grupo. O cargo não muda.`
+                    : `Todas as pessoas de ${dlgGrupo.grupo} passam para o novo nome.`}
+                </DialogDescription>
+              </DialogHeader>
+              <div className="mt-4">
+                <Label htmlFor="nome-grupo">Nome do grupo</Label>
+                <Input
+                  id="nome-grupo"
+                  autoFocus
+                  maxLength={80}
+                  value={dlgGrupo.texto}
+                  onChange={(e) => setDlgGrupo({ ...dlgGrupo, texto: e.target.value })}
+                />
+              </div>
+              <DialogFooter className="mt-6">
+                <Button type="button" variant="outline" onClick={() => setDlgGrupo(null)}>
+                  Cancelar
+                </Button>
+                <Button type="submit" disabled={mover.isPending || renomear.isPending}>
+                  Salvar
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={form !== null} onOpenChange={(aberto) => !aberto && setForm(null)}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
@@ -326,12 +443,12 @@ function ColaboradoresPage() {
                   </datalist>
                 </div>
                 <div className="sm:col-span-2">
-                  <Label htmlFor="grupo">Grupo de cobertura (para folguistas)</Label>
+                  <Label htmlFor="grupo">Grupo na escala</Label>
                   <Input
                     id="grupo"
                     list="grupos"
                     maxLength={80}
-                    placeholder="Em branco: conta na própria função"
+                    placeholder="Em branco: fica no grupo da própria função"
                     value={form.grupo}
                     onChange={(e) => setForm({ ...form, grupo: e.target.value })}
                   />

@@ -357,7 +357,7 @@ function EscalaPage() {
                             {c.name}
                             {c.job_function !== c.grupo && (
                               <span className="ml-2 rounded-sm bg-accent px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-accent-foreground">
-                                {c.job_function} · folguista
+                                {c.job_function}
                               </span>
                             )}
                           </th>
