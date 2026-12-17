@@ -21,6 +21,7 @@ const pessoa = (id: string, funcao: string, fds: boolean): Colaborador => ({
   name: id,
   registration: id,
   job_function: funcao,
+  grupo: funcao,
   schedule: fds ? { util: noite, sabado: noite, domingo: noite } : { util: dia, sabado: null, domingo: null },
 });
 
@@ -122,6 +123,22 @@ describe("sugestão de folgas 5x2", () => {
     const bloqueados: Marks = new Map([["a", new Map([["2026-12-26", "ferias"]])]]);
     const s = sugerirFolgas({ colaboradores: equipe, dias, minPorFuncao: { NOTURNO: 1 }, bloqueados });
     expect(s.get("a")).not.toContain("2026-12-26");
+  });
+});
+
+describe("folguista", () => {
+  it("conta na cobertura do grupo em que foi colocado, mesmo com outro cargo", () => {
+    const lavador: Colaborador = { ...pessoa("lav", "LAVADOR", true), grupo: "NOTURNO" };
+    const grupo = [pessoa("n1", "NOTURNO", true), lavador];
+    const s = sugerirFolgas({ colaboradores: grupo, dias, minPorFuncao: { NOTURNO: 1 } });
+    for (const d of dias) {
+      expect(grupo.filter((c) => !s.get(c.id)?.includes(d)).length).toBeGreaterThanOrEqual(1);
+    }
+    const marks: Marks = new Map(
+      grupo.map((c) => [c.id, new Map((s.get(c.id) ?? []).map((d) => [d, "folga"] as const))]),
+    );
+    const alertas = gerarAlertas({ colaboradores: grupo, dias, marks, minPorFuncao: { NOTURNO: 1, LAVADOR: 1 } });
+    expect(alertas.filter((a) => a.titulo.includes("abaixo do mínimo"))).toEqual([]);
   });
 });
 

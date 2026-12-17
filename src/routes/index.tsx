@@ -139,9 +139,9 @@ function EscalaPage() {
   const grupos = useMemo(() => {
     const g = new Map<string, Colaborador[]>();
     for (const c of colaboradores) {
-      const lista = g.get(c.job_function);
+      const lista = g.get(c.grupo);
       if (lista) lista.push(c);
-      else g.set(c.job_function, [c]);
+      else g.set(c.grupo, [c]);
     }
     return [...g];
   }, [colaboradores]);
@@ -355,6 +355,11 @@ function EscalaPage() {
                         <tr key={c.id} className="border-b last:border-b-0 hover:bg-accent/40">
                           <th className="sticky left-0 z-10 max-w-72 truncate bg-card px-3 py-1 text-left font-medium" title={c.name}>
                             {c.name}
+                            {c.job_function !== c.grupo && (
+                              <span className="ml-2 rounded-sm bg-accent px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-accent-foreground">
+                                {c.job_function} · folguista
+                              </span>
+                            )}
                           </th>
                           {dias.map((d) => {
                             const k = marcas?.get(d);

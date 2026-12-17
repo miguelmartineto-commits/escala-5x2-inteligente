@@ -11,12 +11,19 @@ export const colaboradoresQuery = queryOptions({
   queryFn: async (): Promise<Colaborador[]> => {
     const { data, error } = await supabase
       .from("employees")
-      .select("id, name, registration, job_function, schedule")
+      .select("id, name, registration, job_function, coverage_group, schedule")
       .eq("active", true)
       .order("sort_order")
       .order("name");
     if (error) throw error;
-    return data.map((r) => ({ ...r, schedule: normalizarHorarios(r.schedule) }));
+    return data.map((r) => ({
+      id: r.id,
+      name: r.name,
+      registration: r.registration,
+      job_function: r.job_function,
+      grupo: r.coverage_group ?? r.job_function,
+      schedule: normalizarHorarios(r.schedule),
+    }));
   },
 });
 
@@ -72,6 +79,8 @@ export type ColaboradorInput = {
   name: string;
   registration: string;
   job_function: string;
+  /** null = conta na cobertura da própria função */
+  coverage_group: string | null;
   schedule: Horarios;
 };
 
@@ -82,7 +91,7 @@ export async function salvarColaborador(id: string | null, input: ColaboradorInp
   if (error) throw error;
   const cob = await supabase
     .from("function_settings")
-    .upsert({ job_function: input.job_function, min_per_day: 1 }, { onConflict: "job_function", ignoreDuplicates: true });
+    .upsert({ job_function: input.coverage_group ?? input.job_function, min_per_day: 1 }, { onConflict: "job_function", ignoreDuplicates: true });
   if (cob.error) throw cob.error;
 }
 

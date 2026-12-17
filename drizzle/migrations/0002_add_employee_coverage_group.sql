@@ -1,0 +1,1 @@
+alter table public.employees add column coverage_group text;

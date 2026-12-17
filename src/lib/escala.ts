@@ -10,6 +10,8 @@ export type Colaborador = {
   name: string;
   registration: string;
   job_function: string;
+  /** Grupo em que a pessoa conta para a cobertura; igual à função, salvo folguistas. */
+  grupo: string;
   schedule: Horarios;
 };
 /** colaborador → (data ISO → marcação) */
@@ -137,9 +139,9 @@ export function regimeFolga(c: Colaborador): Regime {
 function agruparPorFuncao(colaboradores: Colaborador[]): Map<string, Colaborador[]> {
   const grupos = new Map<string, Colaborador[]>();
   for (const c of colaboradores) {
-    const g = grupos.get(c.job_function);
+    const g = grupos.get(c.grupo);
     if (g) g.push(c);
-    else grupos.set(c.job_function, [c]);
+    else grupos.set(c.grupo, [c]);
   }
   return grupos;
 }

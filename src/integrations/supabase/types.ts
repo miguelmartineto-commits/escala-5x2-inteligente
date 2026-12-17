@@ -50,6 +50,7 @@ export type Database = {
       employees: {
         Row: {
           active: boolean
+          coverage_group: string | null
           created_at: string
           id: string
           job_function: string
@@ -61,6 +62,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           active?: boolean
+          coverage_group?: string | null
           created_at?: string
           id?: string
           job_function: string
@@ -71,6 +73,7 @@ export type Database = {
         }
         Update: {
           active?: boolean
+          coverage_group?: string | null
           created_at?: string
           id?: string
           job_function?: string

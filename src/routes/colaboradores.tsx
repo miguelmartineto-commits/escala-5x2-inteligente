@@ -79,12 +79,20 @@ const CAMPOS: { campo: keyof Turno; rotulo: string }[] = [
 ];
 const VAZIO: Turno = { inicio: "", ref_inicio: "", ref_fim: "", termino: "" };
 
-type Form = { id: string | null; name: string; registration: string; job_function: string; turnos: Record<TipoDia, Turno> };
+type Form = {
+  id: string | null;
+  name: string;
+  registration: string;
+  job_function: string;
+  grupo: string;
+  turnos: Record<TipoDia, Turno>;
+};
 
 const dadosSchema = z.object({
   name: z.string().trim().min(1, "Informe o nome.").max(120, "Nome muito longo."),
   registration: z.string().trim().min(1, "Informe a matrícula.").max(30, "Matrícula muito longa."),
   job_function: z.string().trim().min(1, "Informe a função.").max(80, "Função muito longa."),
+  grupo: z.string().trim().max(80, "Grupo muito longo."),
 });
 
 function formDe(c: Colaborador | null): Form {
@@ -93,6 +101,7 @@ function formDe(c: Colaborador | null): Form {
     name: c?.name ?? "",
     registration: c?.registration ?? "",
     job_function: c?.job_function ?? "",
+    grupo: c && c.grupo !== c.job_function ? c.grupo : "",
     turnos: {
       util: c?.schedule.util ?? VAZIO,
       sabado: c?.schedule.sabado ?? VAZIO,
@@ -123,6 +132,7 @@ function ColaboradoresPage() {
   const qc = useQueryClient();
   const [form, setForm] = useState<Form | null>(null);
   const funcoes = [...new Set(colaboradores.map((c) => c.job_function))].sort();
+  const grupos = [...new Set(colaboradores.map((c) => c.grupo))].sort();
 
   const atualizar = () => {
     void qc.invalidateQueries({ queryKey: colaboradoresQuery.queryKey });
@@ -138,6 +148,10 @@ function ColaboradoresPage() {
         name: v.dados.name.toUpperCase(),
         registration: v.dados.registration,
         job_function: v.dados.job_function.toUpperCase(),
+        coverage_group:
+          v.dados.grupo === "" || v.dados.grupo.toUpperCase() === v.dados.job_function.toUpperCase()
+            ? null
+            : v.dados.grupo.toUpperCase(),
         schedule: v.schedule,
       });
     },
@@ -206,7 +220,12 @@ function ColaboradoresPage() {
                 <tr key={c.id} className="border-b last:border-b-0 hover:bg-accent/40">
                   <td className="px-3 py-2 font-medium">{c.name}</td>
                   <td className="px-3 py-2 font-mono text-xs">{c.registration}</td>
-                  <td className="px-3 py-2 text-xs">{c.job_function}</td>
+                  <td className="px-3 py-2 text-xs">
+                    {c.job_function}
+                    {c.job_function !== c.grupo && (
+                      <span className="block text-muted-foreground">Folguista de {c.grupo}</span>
+                    )}
+                  </td>
                   {TIPOS.map(({ tipo }) => (
                     <td key={tipo} className="whitespace-nowrap px-3 py-2 font-mono text-xs">
                       {faixa(c.schedule[tipo])}
@@ -231,17 +250,17 @@ function ColaboradoresPage() {
       </div>
 
       <section className="mt-8">
-        <h2 className="text-base font-semibold">Cobertura mínima por função</h2>
+        <h2 className="text-base font-semibold">Cobertura mínima por grupo</h2>
         <p className="mt-1 text-sm text-muted-foreground">
           Quantas pessoas precisam estar trabalhando por dia. A sugestão de folgas e os alertas usam estes números.
         </p>
         <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {funcoes.map((f) => (
+          {grupos.map((f) => (
             <div key={f} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-md border bg-card px-3 py-2">
               <Label htmlFor={`cob-${f}`} className="min-w-0 truncate text-xs font-medium" title={f}>
                 {f}
                 <span className="ml-1 font-normal text-muted-foreground">
-                  ({colaboradores.filter((c) => c.job_function === f).length})
+                  ({colaboradores.filter((c) => c.grupo === f).length})
                 </span>
               </Label>
               <Input
@@ -303,6 +322,22 @@ function ColaboradoresPage() {
                   <datalist id="funcoes">
                     {funcoes.map((f) => (
                       <option key={f} value={f} />
+                    ))}
+                  </datalist>
+                </div>
+                <div className="sm:col-span-2">
+                  <Label htmlFor="grupo">Grupo de cobertura (para folguistas)</Label>
+                  <Input
+                    id="grupo"
+                    list="grupos"
+                    maxLength={80}
+                    placeholder="Em branco: conta na própria função"
+                    value={form.grupo}
+                    onChange={(e) => setForm({ ...form, grupo: e.target.value })}
+                  />
+                  <datalist id="grupos">
+                    {grupos.map((g) => (
+                      <option key={g} value={g} />
                     ))}
                   </datalist>
                 </div>
