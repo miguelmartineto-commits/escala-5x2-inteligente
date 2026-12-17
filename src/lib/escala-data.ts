@@ -1,0 +1,99 @@
+// Leitura e gravação da escala no Lovable Cloud, pelo navegador (rotas com ssr: false).
+import { queryOptions } from "@tanstack/react-query";
+
+import { supabase } from "@/integrations/supabase/client";
+import { cicloDias, normalizarHorarios, type Colaborador, type Horarios, type MarkKind } from "@/lib/escala";
+
+export type Marcacao = { employee_id: string; day: string; kind: MarkKind };
+
+export const colaboradoresQuery = queryOptions({
+  queryKey: ["colaboradores"],
+  queryFn: async (): Promise<Colaborador[]> => {
+    const { data, error } = await supabase
+      .from("employees")
+      .select("id, name, registration, job_function, schedule")
+      .eq("active", true)
+      .order("sort_order")
+      .order("name");
+    if (error) throw error;
+    return data.map((r) => ({ ...r, schedule: normalizarHorarios(r.schedule) }));
+  },
+});
+
+export const marcacoesQuery = (ciclo: string) =>
+  queryOptions({
+    queryKey: ["marcacoes", ciclo],
+    queryFn: async (): Promise<Marcacao[]> => {
+      const dias = cicloDias(ciclo);
+      const { data, error } = await supabase
+        .from("day_marks")
+        .select("employee_id, day, kind")
+        .gte("day", dias[0] ?? "")
+        .lte("day", dias.at(-1) ?? "")
+        .order("day")
+        .order("employee_id");
+      if (error) throw error;
+      return data.map((r) => ({ ...r, kind: r.kind as MarkKind }));
+    },
+  });
+
+export const coberturaQuery = queryOptions({
+  queryKey: ["cobertura"],
+  queryFn: async (): Promise<Record<string, number>> => {
+    const { data, error } = await supabase.from("function_settings").select("job_function, min_per_day");
+    if (error) throw error;
+    return Object.fromEntries(data.map((r) => [r.job_function, r.min_per_day]));
+  },
+});
+
+export async function salvarMarcacao(m: Marcacao, remover: boolean) {
+  const { error } = remover
+    ? await supabase.from("day_marks").delete().eq("employee_id", m.employee_id).eq("day", m.day)
+    : await supabase.from("day_marks").upsert(m, { onConflict: "employee_id,day" });
+  if (error) throw error;
+}
+
+/** Troca todas as folgas do ciclo; férias e atestados ficam como estão. */
+export async function substituirFolgas(ciclo: string, folgas: Marcacao[]) {
+  const dias = cicloDias(ciclo);
+  const del = await supabase
+    .from("day_marks")
+    .delete()
+    .eq("kind", "folga")
+    .gte("day", dias[0] ?? "")
+    .lte("day", dias.at(-1) ?? "");
+  if (del.error) throw del.error;
+  if (folgas.length === 0) return;
+  const ins = await supabase.from("day_marks").upsert(folgas, { onConflict: "employee_id,day" });
+  if (ins.error) throw ins.error;
+}
+
+export type ColaboradorInput = {
+  name: string;
+  registration: string;
+  job_function: string;
+  schedule: Horarios;
+};
+
+export async function salvarColaborador(id: string | null, input: ColaboradorInput) {
+  const { error } = id
+    ? await supabase.from("employees").update(input).eq("id", id)
+    : await supabase.from("employees").insert({ ...input, sort_order: 999 });
+  if (error) throw error;
+  const cob = await supabase
+    .from("function_settings")
+    .upsert({ job_function: input.job_function, min_per_day: 1 }, { onConflict: "job_function", ignoreDuplicates: true });
+  if (cob.error) throw cob.error;
+}
+
+export async function removerColaborador(id: string) {
+  const { error } = await supabase.from("employees").delete().eq("id", id);
+  if (error) throw error;
+}
+
+export async function salvarCobertura(job_function: string, min_per_day: number) {
+  const { error } = await supabase
+    .from("function_settings")
+    .upsert({ job_function, min_per_day }, { onConflict: "job_function" });
+  if (error) throw error;
+}

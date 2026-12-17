@@ -28,3 +28,8 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+- Schedule rules (shift minutes, cycle dates, day-off suggestion, alerts) are pure functions in `src/lib/escala.ts`, covered by `src/test/escala.test.ts`; UI never reimplements them. Why: one tested source for the rules the owner cares about.
+- Data access goes through `src/lib/escala-data.ts` with the browser Cloud client, and data routes set `ssr: false`. Why: the app has no sign-in and its tables are open to anon, so no server function is needed.
+- Employee rows are loaded with data changes, never written into migrations or source files. Why: keeps personal data out of the repository.
