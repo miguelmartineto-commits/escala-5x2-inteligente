@@ -12,6 +12,8 @@ export type Colaborador = {
   job_function: string;
   /** Grupo em que a pessoa conta para a cobertura; igual à função, salvo folguistas. */
   grupo: string;
+  /** Folguista: em cada dia assume a jornada de quem está cobrindo no grupo. */
+  folguista: boolean;
   schedule: Horarios;
 };
 /** colaborador → (data ISO → marcação) */
@@ -198,6 +200,8 @@ export function sugerirFolgas(args: {
         }))
         .sort(
           (x, y) =>
+            // Folguistas escolhem por último, nos dias em que menos gente do grupo está fora.
+            Number(x.m.folguista) - Number(y.m.folguista) ||
             y.obrigatorios.length - x.obrigatorios.length || Number(y.domingo) - Number(x.domingo) || x.i - y.i,
         );
 
@@ -255,10 +259,45 @@ export type Resumo = {
   mediaSemanal: number;
 };
 
+/** folguista → (dia → colaborador que ele cobre) */
+export type Coberturas = Map<string, Map<string, Colaborador>>;
+
+/**
+ * Em cada dia, cada folguista que está trabalhando cobre um titular do mesmo grupo
+ * que está de folga, férias ou atestado e que teria jornada nesse dia.
+ * Um folguista cobre uma pessoa por dia; os titulares são atendidos na ordem da lista.
+ */
+export function coberturasFolguistas(colaboradores: Colaborador[], dias: string[], marks: Marks): Coberturas {
+  const coberturas: Coberturas = new Map();
+  for (const membros of agruparPorFuncao(colaboradores).values()) {
+    const folguistas = membros.filter((m) => m.folguista);
+    if (folguistas.length === 0) continue;
+    const titulares = membros.filter((m) => !m.folguista);
+    for (const f of folguistas) coberturas.set(f.id, new Map());
+    for (const d of dias) {
+      const tipo = tipoDia(d);
+      const ausentes = titulares.filter((t) => marks.get(t.id)?.has(d) && t.schedule[tipo] !== null);
+      const livres = folguistas.filter((f) => !marks.get(f.id)?.has(d));
+      ausentes.slice(0, livres.length).forEach((t, i) => {
+        const f = livres[i];
+        if (f) coberturas.get(f.id)?.set(d, t);
+      });
+    }
+  }
+  return coberturas;
+}
+
+/** Jornada do dia: a de quem o folguista cobre, ou a própria quando não cobre ninguém. */
+export function turnoEfetivo(c: Colaborador, iso: string, cobrindo?: Map<string, Colaborador>): Turno | null {
+  const alvo = cobrindo?.get(iso);
+  return alvo ? turnoDoDia(alvo, iso) : turnoDoDia(c, iso);
+}
+
 export function resumoColaborador(
   c: Colaborador,
   dias: string[],
   marcas: Map<string, MarkKind> | undefined,
+  cobrindo?: Map<string, Colaborador>,
 ): Resumo {
   const r: Resumo = { diasTrab: 0, folgas: 0, domFolga: 0, afastamentos: 0, minutos: 0, mediaSemanal: 0 };
   for (const d of dias) {
@@ -270,7 +309,7 @@ export function resumoColaborador(
       r.afastamentos++;
     } else {
       r.diasTrab++;
-      const t = turnoDoDia(c, d);
+      const t = turnoEfetivo(c, d, cobrindo);
       if (t) r.minutos += turnoMinutos(t).trabalho;
     }
   }
@@ -334,6 +373,7 @@ export function gerarAlertas(args: {
   }
 
   const semFolgaIds = new Set(semFolga.map((c) => c.id));
+  const coberturas = coberturasFolguistas(colaboradores, dias, marks);
   for (const c of colaboradores) {
     const marcas = marks.get(c.id);
     if (!c.schedule.util) {
@@ -376,7 +416,7 @@ export function gerarAlertas(args: {
       });
     }
 
-    const r = resumoColaborador(c, dias, marcas);
+    const r = resumoColaborador(c, dias, marcas, coberturas.get(c.id));
     if (r.domFolga === 0 && regimeFolga(c) === "rodizio") {
       alertas.push({
         nivel: "atencao",

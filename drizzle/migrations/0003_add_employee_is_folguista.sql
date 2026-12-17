@@ -1,0 +1,1 @@
+alter table public.employees add column is_folguista boolean not null default false;

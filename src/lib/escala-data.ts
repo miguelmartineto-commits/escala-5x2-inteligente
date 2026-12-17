@@ -11,7 +11,7 @@ export const colaboradoresQuery = queryOptions({
   queryFn: async (): Promise<Colaborador[]> => {
     const { data, error } = await supabase
       .from("employees")
-      .select("id, name, registration, job_function, coverage_group, schedule")
+      .select("id, name, registration, job_function, coverage_group, is_folguista, schedule")
       .eq("active", true)
       .order("sort_order")
       .order("name");
@@ -22,6 +22,7 @@ export const colaboradoresQuery = queryOptions({
       registration: r.registration,
       job_function: r.job_function,
       grupo: r.coverage_group ?? r.job_function,
+      folguista: r.is_folguista,
       schedule: normalizarHorarios(r.schedule),
     }));
   },
@@ -134,4 +135,9 @@ export async function renomearGrupo(antigo: string, novo: string, min_per_day: n
     .from("function_settings")
     .upsert({ job_function: novo, min_per_day }, { onConflict: "job_function", ignoreDuplicates: true });
   if (cob.error) throw cob.error;
+}
+
+export async function definirFolguista(id: string, is_folguista: boolean) {
+  const { error } = await supabase.from("employees").update({ is_folguista }).eq("id", id);
+  if (error) throw error;
 }

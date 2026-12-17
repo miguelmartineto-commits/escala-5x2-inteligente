@@ -53,6 +53,7 @@ export type Database = {
           coverage_group: string | null
           created_at: string
           id: string
+          is_folguista: boolean
           job_function: string
           name: string
           registration: string
@@ -65,6 +66,7 @@ export type Database = {
           coverage_group?: string | null
           created_at?: string
           id?: string
+          is_folguista?: boolean
           job_function: string
           name: string
           registration: string
@@ -76,6 +78,7 @@ export type Database = {
           coverage_group?: string | null
           created_at?: string
           id?: string
+          is_folguista?: boolean
           job_function?: string
           name?: string
           registration?: string

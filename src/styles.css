@@ -38,6 +38,8 @@
   --color-ferias-foreground: var(--ferias-foreground);
   --color-atestado: var(--atestado);
   --color-atestado-foreground: var(--atestado-foreground);
+  --color-cobre: var(--cobre);
+  --color-cobre-foreground: var(--cobre-foreground);
   --color-weekend: var(--weekend);
   --color-ink: var(--ink);
   --radius-sm: calc(var(--radius) - 4px);
@@ -110,6 +112,8 @@
   --ferias-foreground: oklch(0.32 0.08 235);
   --atestado: oklch(0.85 0.08 25);
   --atestado-foreground: oklch(0.38 0.13 27);
+  --cobre: oklch(0.87 0.09 155);
+  --cobre-foreground: oklch(0.32 0.08 155);
   --weekend: oklch(0.948 0.016 85);
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);

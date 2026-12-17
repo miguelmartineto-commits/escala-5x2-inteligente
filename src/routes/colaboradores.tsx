@@ -18,6 +18,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -35,6 +36,7 @@ import {
 import {
   coberturaQuery,
   colaboradoresQuery,
+  definirFolguista,
   moverParaGrupo,
   removerColaborador,
   renomearGrupo,
@@ -190,6 +192,15 @@ function ColaboradoresPage() {
     onError: () => toast.error("Não foi possível mudar o grupo. Tente de novo."),
   });
 
+  const folguista = useMutation({
+    mutationFn: (v: { id: string; valor: boolean }) => definirFolguista(v.id, v.valor),
+    onSuccess: (_d, v) => {
+      toast.success(v.valor ? "Marcado como folguista." : "Deixou de ser folguista.");
+      atualizar();
+    },
+    onError: () => toast.error("Não foi possível salvar. Tente de novo."),
+  });
+
   const renomear = useMutation({
     mutationFn: (v: { antigo: string; novo: string }) => renomearGrupo(v.antigo, v.novo, cobertura[v.antigo] ?? 1),
     onSuccess: () => {
@@ -249,7 +260,7 @@ function ColaboradoresPage() {
         <table className="w-full border-collapse text-sm">
           <thead>
             <tr className="border-b bg-secondary text-left text-xs">
-              {["Nome", "Matrícula", "Função", "Grupo na escala", "Dia útil", "Sábado", "Domingo", "C.H. dia", "Extra", ""].map((h) => (
+              {["Nome", "Matrícula", "Função", "Grupo na escala", "Folguista", "Dia útil", "Sábado", "Domingo", "C.H. dia", "Extra", ""].map((h) => (
                 <th key={h} className="whitespace-nowrap px-3 py-2 font-semibold">
                   {h}
                 </th>
@@ -293,6 +304,13 @@ function ColaboradoresPage() {
                       </SelectContent>
                     </Select>
                   </td>
+                  <td className="px-3 py-2 text-center">
+                    <Checkbox
+                      checked={c.folguista}
+                      aria-label={`${c.name} é folguista`}
+                      onCheckedChange={(v) => folguista.mutate({ id: c.id, valor: v === true })}
+                    />
+                  </td>
                   {TIPOS.map(({ tipo }) => (
                     <td key={tipo} className="whitespace-nowrap px-3 py-2 font-mono text-xs">
                       {faixa(c.schedule[tipo])}
@@ -320,7 +338,8 @@ function ColaboradoresPage() {
         <h2 className="text-base font-semibold">Cobertura mínima por grupo</h2>
         <p className="mt-1 text-sm text-muted-foreground">
           Quantas pessoas precisam estar trabalhando por dia. A sugestão de folgas e os alertas usam estes números. Para
-          mudar alguém de grupo, use a coluna "Grupo na escala" da tabela acima.
+          mudar alguém de grupo, use a coluna "Grupo na escala" da tabela acima. Quem está marcado como folguista assume,
+          em cada dia, a jornada da pessoa do grupo que está de folga, férias ou atestado.
         </p>
         <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {grupos.map((f) => (

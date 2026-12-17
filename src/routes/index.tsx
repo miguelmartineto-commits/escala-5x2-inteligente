@@ -30,6 +30,7 @@ import {
   cicloDias,
   cicloMaisProximo,
   cicloVizinho,
+  coberturasFolguistas,
   diaSemana,
   fmtData,
   fmtHoras,
@@ -41,6 +42,7 @@ import {
   sugerirFolgas,
   tipoDia,
   trabalhandoNoDia,
+  turnoEfetivo,
   type Alerta,
   type Colaborador,
   type MarkKind,
@@ -120,6 +122,7 @@ function paraMarks(lista: Marcacao[]): Marks {
   return marks;
 }
 
+const faixaTurno = (t: { inicio: string; termino: string } | null) => (t ? `${t.inicio}–${t.termino}` : "sem horário");
 const dataLonga = (iso: string) => `${fmtData(iso)}/${iso.slice(0, 4)}`;
 
 function EscalaPage() {
@@ -145,6 +148,7 @@ function EscalaPage() {
     }
     return [...g];
   }, [colaboradores]);
+  const coberturas = useMemo(() => coberturasFolguistas(colaboradores, dias, marks), [colaboradores, dias, marks]);
   const alertas = useMemo(
     () => gerarAlertas({ colaboradores, dias, marks, minPorFuncao }),
     [colaboradores, dias, marks, minPorFuncao],
@@ -279,6 +283,10 @@ function EscalaPage() {
             </span>
           ))}
           <span className="flex items-center gap-1.5">
+            <span className="grid h-5 w-6 place-items-center rounded-sm bg-cobre font-mono text-[10px] font-semibold text-cobre-foreground">C</span>
+            folguista cobrindo (passe o mouse para ver quem)
+          </span>
+          <span className="flex items-center gap-1.5">
             <span className="font-mono">•</span> trabalho
           </span>
         </div>
@@ -350,11 +358,17 @@ function EscalaPage() {
                     </tr>
                     {membros.map((c) => {
                       const marcas = marks.get(c.id);
-                      const r = resumoColaborador(c, dias, marcas);
+                      const cobrindo = coberturas.get(c.id);
+                      const r = resumoColaborador(c, dias, marcas, cobrindo);
                       return (
                         <tr key={c.id} className="border-b last:border-b-0 hover:bg-accent/40">
                           <th className="sticky left-0 z-10 max-w-72 truncate bg-card px-3 py-1 text-left font-medium" title={c.name}>
                             {c.name}
+                            {c.folguista && (
+                              <span className="ml-2 rounded-sm bg-cobre px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-cobre-foreground">
+                                Folguista
+                              </span>
+                            )}
                             {c.job_function !== c.grupo && (
                               <span className="ml-2 rounded-sm bg-accent px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-accent-foreground">
                                 {c.job_function}
@@ -363,6 +377,7 @@ function EscalaPage() {
                           </th>
                           {dias.map((d) => {
                             const k = marcas?.get(d);
+                            const alvo = k ? undefined : cobrindo?.get(d);
                             return (
                               <td
                                 key={d}
@@ -374,7 +389,8 @@ function EscalaPage() {
                               >
                                 <button
                                   type="button"
-                                  aria-label={`${c.name}, ${fmtData(d)}: ${k ? NOME[k] : "trabalho"}`}
+                                  aria-label={`${c.name}, ${fmtData(d)}: ${k ? NOME[k] : alvo ? `cobre ${alvo.name}` : "trabalho"}`}
+                                  title={k ? NOME[k] : `${alvo ? `Cobre ${alvo.name} · ` : ""}${faixaTurno(turnoEfetivo(c, d, cobrindo))}`}
                                   onClick={() =>
                                     alternar.mutate({
                                       m: { employee_id: c.id, day: d, kind: pincel },
@@ -383,10 +399,10 @@ function EscalaPage() {
                                   }
                                   className={cn(
                                     "grid h-6 w-7 cursor-pointer place-items-center rounded-sm font-mono text-[10px] font-semibold outline-hidden transition-colors focus-visible:ring-2 focus-visible:ring-ring",
-                                    k ? COR[k] : "text-muted-foreground/60 hover:bg-accent",
+                                    k ? COR[k] : alvo ? "bg-cobre text-cobre-foreground" : "text-muted-foreground/60 hover:bg-accent",
                                   )}
                                 >
-                                  {k ? SIGLA[k] : "•"}
+                                  {k ? SIGLA[k] : alvo ? "C" : "•"}
                                 </button>
                               </td>
                             );

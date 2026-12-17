@@ -5,7 +5,9 @@ import {
   cicloDias,
   cicloMaisProximo,
   diaSemana,
+  coberturasFolguistas,
   gerarAlertas,
+  resumoColaborador,
   sugerirFolgas,
   turnoMinutos,
   type Colaborador,
@@ -22,6 +24,7 @@ const pessoa = (id: string, funcao: string, fds: boolean): Colaborador => ({
   registration: id,
   job_function: funcao,
   grupo: funcao,
+  folguista: false,
   schedule: fds ? { util: noite, sabado: noite, domingo: noite } : { util: dia, sabado: null, domingo: null },
 });
 
@@ -139,6 +142,40 @@ describe("folguista", () => {
     );
     const alertas = gerarAlertas({ colaboradores: grupo, dias, marks, minPorFuncao: { NOTURNO: 1, LAVADOR: 1 } });
     expect(alertas.filter((a) => a.titulo.includes("abaixo do mínimo"))).toEqual([]);
+  });
+});
+
+describe("folguista assume a jornada de quem cobre", () => {
+  const longo: Turno = { inicio: "03:30", ref_inicio: "09:00", ref_fim: "10:00", termino: "13:30" };
+  const t1: Colaborador = { ...pessoa("t1", "G", true), schedule: { util: longo, sabado: longo, domingo: longo } };
+  const t2 = pessoa("t2", "G", true);
+  const fol: Colaborador = { ...pessoa("fol", "LAVADOR", true), grupo: "G", folguista: true };
+  const grupo = [t1, t2, fol];
+
+  it("usa a jornada de 9h do titular no dia em que o cobre e a própria nos outros dias", () => {
+    const marks: Marks = new Map([["t1", new Map([["2026-12-22", "folga"]])]]);
+    const cob = coberturasFolguistas(grupo, dias, marks);
+    expect(cob.get("fol")?.get("2026-12-22")?.id).toBe("t1");
+    expect(cob.get("fol")?.size).toBe(1);
+    expect(resumoColaborador(fol, dias, undefined, cob.get("fol")).minutos).toBe(30 * 504 + 540);
+  });
+
+  it("cobre uma pessoa por dia e não cobre ninguém quando está de folga", () => {
+    const marks: Marks = new Map([
+      ["t1", new Map([["2026-12-22", "folga"], ["2026-12-23", "atestado"]])],
+      ["t2", new Map([["2026-12-22", "folga"]])],
+      ["fol", new Map([["2026-12-23", "folga"]])],
+    ]);
+    const cob = coberturasFolguistas(grupo, dias, marks).get("fol");
+    expect(cob?.get("2026-12-22")?.id).toBe("t1");
+    expect(cob?.has("2026-12-23")).toBe(false);
+  });
+
+  it("não cobre quem não teria jornada naquele dia", () => {
+    const semFds = pessoa("d", "G2", false);
+    const f2: Colaborador = { ...pessoa("f2", "G2", true), folguista: true };
+    const marks: Marks = new Map([["d", new Map([["2026-12-26", "folga"]])]]);
+    expect(coberturasFolguistas([semFds, f2], dias, marks).get("f2")?.size).toBe(0);
   });
 });
 
